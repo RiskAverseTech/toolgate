@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AdvertisedTools, actOnDecision, blockedResult, createFramer, isToolCall, isUngateableToolCall, parseMessage, trustDecision } from '../src/mcp.js';
+import { AdvertisedTools, actOnDecision, batchIds, blockedResult, createFramer, isToolCall, isUngateableToolCall, parseMessage, trustDecision } from '../src/mcp.js';
 import type { Decision } from '../src/types.js';
 
 const CLI = join(__dirname, '..', 'dist', 'cli.js');
@@ -34,6 +34,20 @@ describe('tools/call shapes that cannot be gated are never forwarded', () => {
       expect(isToolCall(m)).toBe(false);
       expect(isUngateableToolCall(l, m)).toBe(true);
     }
+  });
+  it('a batch that hides tools/call behind a JSON escape is still flagged, and so is any batch (0.18.1; outside audit)', () => {
+    const escaped = '[{"jsonrpc":"2.0","id":7,"method":"tools\\/call","params":{"name":"delete_all","arguments":{}}}]';
+    const unicode = '[{"jsonrpc":"2.0","id":8,"method":"tools\\u002fcall","params":{"name":"delete_all","arguments":{}}}]';
+    const pings = '[{"jsonrpc":"2.0","id":9,"method":"ping"}]';
+    const brokenBatch = '[{"jsonrpc":"2.0","id":10,"method":"tools/call"';
+    for (const l of [escaped, unicode, pings, brokenBatch]) {
+      expect(parseMessage(l)).toBeUndefined();
+      expect(isUngateableToolCall(l, undefined), l).toBe(true);
+    }
+    expect(batchIds(escaped)).toEqual([7]);
+    expect(batchIds(brokenBatch)).toEqual([]);
+    // the same escapes on an unparseable single object are caught too
+    expect(isUngateableToolCall('{"method":"tools\\/call", broken', undefined)).toBe(true);
   });
   it('ordinary traffic is not flagged', () => {
     for (const l of ['{"jsonrpc":"2.0","id":1,"method":"tools/list"}', '{"jsonrpc":"2.0","method":"notifications/initialized"}', '{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"file:///x"}}', 'not json at all']) {

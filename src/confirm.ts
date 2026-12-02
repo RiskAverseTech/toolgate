@@ -35,7 +35,9 @@ const SESSION_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 export const UNCONFIRMABLE_MODES = new Set(['auto']);
 
 export function confirmKey(input: HookInput): string {
-  const text = redactedInputText(input.tool_input).replace(/\s+/g, ' ').trim();
+  // Quotes and backslashes are kept (0.18.1): the audit text strips them, and on that text
+  // `echo "x; rm -rf build"` and `echo x; rm -rf build` were the same call (outside audit).
+  const text = redactedInputText(input.tool_input, true).replace(/\s+/g, ' ').trim();
   return createHash('sha256').update(`${input.tool_name}\n${text}`).digest('hex').slice(0, 32);
 }
 
@@ -68,6 +70,8 @@ function append(file: string, e: ConfirmEvent): void {
 
 /** Could a person have confirmed this call? */
 export function confirmable(policy: Policy, input: HookInput): boolean {
+  // A host that names the approver (the mod, 0.18.1): only a person's answer is a confirmation.
+  if (input.approver !== undefined && input.approver !== 'person') return false;
   const mode = input.permission_mode;
   if (mode === undefined) return true;
   return !UNCONFIRMABLE_MODES.has(mode) && !policy.unattended.modes.includes(mode);

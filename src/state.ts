@@ -82,8 +82,8 @@ export function redactInput(v: JSONValue, key?: string): JSONValue {
 const redactDeep = redactInput;
 
 /** The tool input as redacted text, for the audit log: the same redaction the model state gets, then flattened. */
-export function redactedInputText(toolInput: unknown): string {
-  return matchText(redactInput(toJSON(toolInput)));
+export function redactedInputText(toolInput: unknown, keepQuotes = false): string {
+  return matchText(redactInput(toJSON(toolInput)), keepQuotes);
 }
 
 /**
@@ -197,7 +197,7 @@ export function isTruncated(state: JSONObject): boolean {
  * Text the static rules match against: the tool input's values, with quotes
  * and backslashes stripped so rules are written for raw commands, not JSON.
  */
-export function matchText(toolInput: unknown): string {
+export function matchText(toolInput: unknown, keepQuotes = false): string {
   const parts: string[] = [];
   const walk = (v: unknown): void => {
     if (typeof v === 'string') parts.push(v);
@@ -206,7 +206,8 @@ export function matchText(toolInput: unknown): string {
     else if (v !== undefined && v !== null) parts.push(String(v));
   };
   walk(toolInput);
-  return parts.join('\n').replace(/["'\\]/g, '');
+  const text = parts.join('\n');
+  return keepQuotes ? text : text.replace(/["'\\]/g, '');
 }
 
 /** Most recent real user prompt from a Claude Code transcript (JSONL). */

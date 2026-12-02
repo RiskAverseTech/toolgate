@@ -27,6 +27,9 @@ describe('confirmation memory', () => {
     expect(confirmKey(call('x'))).not.toBe(confirmKey({ ...call('x'), tool_name: 'Write' }));
     // a secret in the input never reaches the store, even hashed: both spellings redact to the same text
     expect(confirmKey(call('TOKEN=abc123 deploy'))).toBe(confirmKey(call('TOKEN=zzz999 deploy')));
+    // quoting changes what runs, so it changes the key (0.18.1; outside audit)
+    expect(confirmKey(call('echo "x; rm -rf build"'))).not.toBe(confirmKey(call('echo x; rm -rf build')));
+    expect(confirmKey(call("printf '%s' '$(cat .env)'"))).not.toBe(confirmKey(call('printf %s $(cat .env)')));
   });
 
   it('asked, then PostToolUse for the same tool_use_id, then the identical call is confirmed', () => {
@@ -57,6 +60,10 @@ describe('confirmation memory', () => {
     expect(confirmable(p, call('x', { permission_mode: 'acceptEdits' }))).toBe(true);
     expect(confirmable(p, call('x', { permission_mode: 'default' }))).toBe(true);
     expect(confirmable(p, call('x', { permission_mode: undefined }))).toBe(true);
+    // a host that names the approver (0.18.1): only a person's answer counts
+    expect(confirmable(p, call('x', { permission_mode: undefined, approver: 'person' }))).toBe(true);
+    expect(confirmable(p, call('x', { permission_mode: undefined, approver: 'host' }))).toBe(false);
+    expect(confirmable(p, call('x', { permission_mode: undefined, approver: 'none' }))).toBe(false);
   });
 
   it('is off when the policy says so, or without a session', () => {

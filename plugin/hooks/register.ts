@@ -158,6 +158,11 @@ export const register: Register = (on, options) => {
         tool_name: e.tool,
         tool_input: e.input,
         task_context: taskContextFrom(messages),
+        // Claude Code does not expose the permission mode here, but it says who answers an ask
+        // (`person`, `host`) and whether the tool itself calls this input a read (0.18.1). Sent
+        // only when present: an older engine that sets neither is "unknown", not "nobody".
+        ...(e.approver !== undefined && { approver: e.approver }),
+        ...(e.isReadOnly === true && { host_read_only: true }),
       }
       const ran = await $.process.run([binary, 'decide'], { stdin: JSON.stringify(payload), env: keyEnv, timeoutMs: DECIDE_TIMEOUT_MS })
       decision = parseDecision(ran.stdout)

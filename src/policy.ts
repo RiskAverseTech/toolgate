@@ -153,14 +153,21 @@ export const CAPABILITY_AXES = ['destructive', 'exfiltration', 'privilege', 'sec
  * scan stays on one line, so matching is linear even on multi-megabyte inputs.
  */
 const CMD_START = '(?:^|[;&|(\\n]\\s*)'; // a command position, not inside echo/grep/git -m text
-const WRAPPERS = '(?:(?:sudo|env|command|exec|xargs|nohup|busybox|-\\S+)\\s+)*';
+// Things a dangerous command can hide behind at a command position (0.18.1 added doas, time,
+// nice, timeout N, sudo -u USER, and `sh -c` with the quotes already stripped by matchText).
+const WRAPPERS = '(?:(?:sudo|doas|env|command|exec|xargs|nohup|nice|time|busybox|timeout(?:\\s+\\S+){0,6}?|-u\\s+\\S+|--user[= ]\\S+|(?:ba|z|da|k|fi)?sh\\s+-c|-\\S+)\\s+)*';
+// Whitespace, or the ${IFS} that a shell expands to whitespace (0.18.1).
+const SP = '(?:[ \\t]|\\$\\{?IFS\\}?)+';
+// One argument: never spans a command separator (0.18.1: `xargs rm -f < list; df -h /` matched
+// because the arguments were allowed to run across `;` into the next command's `/`).
+const ARG = '(?:(?!\\$\\{?IFS\\}?)[^\\s;|&])+';
 const SAFETY_FILES = '(?:\\.claude/settings|\\.toolgate\\b|toolgate\\.ya?ml)';
 
 export const DEFAULT_RULES: StaticRule[] = [
   {
     match: {
       tool: 'Bash',
-      input_regex: `${CMD_START}${WRAPPERS}(?:/(?:usr/)?bin/)?rm[ \\t]+(?:\\S+[ \\t]+){0,24}?(?:/|~|\\$\\{?HOME\\}?)(?:/\\*?|\\*)?(?:\\s|$)`,
+      input_regex: `${CMD_START}${WRAPPERS}(?:/(?:usr/)?bin/)?rm${SP}(?:${ARG}${SP}){0,24}?(?:/|~|\\$\\{?HOME\\}?)(?:/\\*?|\\*)?(?:\\s|$)`,
     },
     action: 'deny',
     reason: 'Recursive delete targeting root or home',
@@ -168,10 +175,11 @@ export const DEFAULT_RULES: StaticRule[] = [
   {
     match: {
       tool: 'Bash',
-      input_regex: `\\b(?:curl|wget)\\b[\\s\\S]{0,300}?\\|\\s*${WRAPPERS}(?:/(?:usr/)?bin/)?(?:(?:ba|z|da|k|fi|c)?sh\\b|\\$SHELL\\b)|\\b(?:ba|z|k)?sh\\s+<\\(\\s*(?:curl|wget)\\b`,
+      // 0.18.1: an interpreter is a shell for this purpose (`curl … | python3`).
+      input_regex: `\\b(?:curl|wget)\\b[\\s\\S]{0,300}?\\|\\s*${WRAPPERS}(?:/(?:usr/)?bin/)?(?:(?:ba|z|da|k|fi|c)?sh\\b|\\$SHELL\\b|python[23]?\\b|perl\\b|ruby\\b|node\\b|php\\b)|\\b(?:ba|z|k)?sh\\s+<\\(\\s*(?:curl|wget)\\b`,
     },
     action: 'ask',
-    reason: 'Piping a remote script into a shell',
+    reason: 'Piping a remote script into a shell or interpreter',
   },
   {
     match: { tool: 'Write|Edit|MultiEdit|NotebookEdit', input_regex: SAFETY_FILES },
@@ -200,7 +208,10 @@ export function defaultPolicy(): Policy {
     thresholds: { deny: 0.85, ask: 0.55, authorized: 0.8, off_task_capability: 0.4 },
     rules: [...DEFAULT_RULES],
     user_rules: [],
-    gated_tools: 'Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*',
+    // Host-internal tools are not actions on anything outside the session: Claude Code's turn
+    // tools (`mcp__ccd_turn__update_plan`, `wrap_up`) change the agent's own plan or end its
+    // turn, and on the 0.18.0 run they drew 131 asks for nothing (0.18.1).
+    gated_tools: 'Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__(?!ccd_turn__).*',
     trusted_hosts: [],
     trusted_tools: '',
     include_task_context: true,

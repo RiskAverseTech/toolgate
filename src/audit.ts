@@ -46,6 +46,7 @@ export function writeAudit(policy: Policy, input: HookInput, decision: Decision,
       host: input.host,
       agent_type: input.agent_type,
       permission_mode: input.permission_mode,
+      approver: input.approver,
       tool: input.tool_name,
       // Same redaction path as the model state (key-aware, then text patterns), then flattened and cut.
       input: policy.audit.log_input ? redactedInputText(input.tool_input).slice(0, MAX_LOGGED_INPUT) : undefined,

@@ -225,6 +225,8 @@ async function decideStdin(opts: { policyPath?: string; backend?: string }, defa
   const input = JSON.parse(await readStdin()) as HookInput;
   if (typeof input?.tool_name !== 'string') throw new Error('stdin is not a PreToolUse payload');
   if (typeof input.host !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(input.host)) input.host = defaultHost;
+  if (input.approver !== undefined && !['person', 'host', 'none'].includes(input.approver)) delete input.approver;
+  if (input.host_read_only !== undefined && input.host_read_only !== true) delete input.host_read_only;
   const policy = loadPolicy(opts.policyPath);
   const backend = makeBackend(policy, opts.backend);
   const decision = await decide(input, policy, backend, { confirmedEarlier: wasConfirmed(policy, input) });

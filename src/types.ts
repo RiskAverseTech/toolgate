@@ -43,6 +43,16 @@ export interface HookInput {
   task_context?: TaskContext;
   /** Which host made the call (`hook`, `mod`, `proxy`, `check`); stamped on the audit row so a window can be cut by host. */
   host?: string;
+  /**
+   * Who answers an ask in this host, when the host knows and `permission_mode` is not available
+   * (the Claude Code mod, 0.18.1): `person` (a dialog or card a person answers), `host` (a
+   * program answers, as in auto mode's classifier or a headless harness), `none` (nobody can be
+   * asked). `host` and `none` are unattended for the unattended rule; only `person` counts for
+   * the confirmation memory.
+   */
+  approver?: 'person' | 'host' | 'none';
+  /** The host's own word that this input only reads (Claude Code's `isReadOnly` on `tool.check`, 0.18.1). Waives `off_task` like `read_only_tools`; every other axis is judged as usual. */
+  host_read_only?: boolean;
 }
 
 /** User prompts as a host supplies them: the current one, the ones before it (oldest first), the session's opening request. */

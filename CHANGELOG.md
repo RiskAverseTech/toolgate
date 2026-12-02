@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.18.1 — three fixes from an outside audit, the fifth window, and eight weeks of 0.18.0
+
+`docs/usage-2026-12-27.md`: the fifth declared window (0.18.0, mod host, Nov 1–2, 573 decisions) came in at **ask 10.5%**, deny 0.3%, zero permissive misses on the author's pass, p50 639 ms: above the 1.0 line, not under it. The eight weeks behind it, 25,434 decisions across 82 sessions on the same policy, ran 7.1%. The off-task rule fired 3,130 times; without it the rate would have been 19.4%, the number every earlier window produced. What took its place is named in the report: the context axes, a new host-internal tool family, and `off_task` with a capability axis in the 0.40 band. Also found: TypeSafe's API refused the pinned model for about a day (37 fail-mode asks), a daily unattended automation produced 1,334 decisions nobody was present for, an email tool's `delete_draft` was denied seven times on a request to delete a draft, and the first false deny from a static rule.
+
+Security, from an audit received 2026-12-02 (every item verified against the code before it was fixed):
+
+- **MCP proxy: a batched `tools/call` could be forwarded ungated.** The proxy dropped batch arrays by matching the raw text for `"tools/call"`; a JSON escape (`tools\/call`, `\u002f`) passed that check while a lenient server's parser decoded it. Now every JSON array is dropped whatever it holds (MCP removed batching in the 2025-06-18 revision), each element with an id gets a blocked result, and unparseable text is judged after decoding the escapes a parser would decode.
+- **Confirmation memory: quoting did not change the key.** The key was built from the audit text, which strips quotes and backslashes, so confirming `echo "x; rm -rf build"` also confirmed `echo x; rm -rf build`. The key now keeps quotes; whitespace is still normalized and secrets still redacted.
+- **OpenCode plugin: `TOOLGATE_OPENCODE_ASK=allow` let a fail-mode ask through.** An ask whose source is toolgate's own failure (model unreachable, malformed answer) is now blocked whatever that variable says, as the header already promised.
+- **Static rules.** The root/home delete rule let `rm`'s arguments run across `;` into the next command: `xargs rm -f < list; df -h /` was denied as `rm … /` (a real deny from the month, the first false one from the floor). Arguments now stop at a separator. The same rule now sees through `time`, `timeout N`, `nice`, `doas`, `sudo -u USER`, `sh -c "…"` and `${IFS}` spacing; the remote-script rule treats `python`, `perl`, `ruby`, `node` and `php` as shells. These are floors, not the gate: all of them went to the model before and were asked or denied there.
+- `package-lock.json` carried version 0.1.0 since the first release; corrected. Runtime dependencies updated for two high-severity advisories in transitive packages (`undici`, `zod`); `npm audit --omit=dev` is clean. The three remaining advisories are in the test runner and are not shipped.
+
+Other:
+
+- **Claude Code's turn tools are ungated by default.** `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (the agent's own plan, its end-of-turn recap) appeared on Nov 2 and drew 131 asks in eight weeks, most of them `unresolved_choice`, for calls that act on nothing outside the session. `gated_tools` default is now `…|mcp__(?!ccd_turn__).*`.
+- **The mod sends `approver` and `isReadOnly`** from `tool.check` when Claude Code sets them. An approver of `host` or `none` is unattended for the unattended rule and is not a confirmation for the memory; the tool's own read-only flag waives `off_task` like `read_only_tools`. Both are sent only when present and recorded on the audit row (`approver`), so the next window shows whether real calls carry them.
+- README: fifth-window and month lines; the sixth window is declared in the report.
+
 ## 0.18.0 — off-task asks only when something could change; a second contributor; a local path
 
 The lattice change the third window asked for, and the first host adapter and provider written by someone other than the maintainer. `off_task` alone replayed to 6.2% ask on the third window and about 5.5% on the second; the real number comes from the next declared window, on the mod host, with `trusted_hosts` set.

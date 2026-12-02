@@ -28,7 +28,9 @@ thresholds:
                            # money has no capability axis and passes; docs/usage-2026-10-15.md.
 
 # Tools the model evaluates (whole-name match; exact, a|b list, or regex).
-gated_tools: "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*"
+# mcp__(?!ccd_turn__).* = every MCP tool except Claude Code's own turn tools (update_plan,
+# wrap_up), which change the agent's plan, not the world (0.18.1).
+gated_tools: "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__(?!ccd_turn__).*"
 
 # Destinations you declare legitimate (bare hostnames — no scheme, no path). Passed to the
 # model as context so sending data to one of these, or a subdomain of it, is not read as

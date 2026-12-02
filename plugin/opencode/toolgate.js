@@ -10,9 +10,9 @@
 //
 // Throwing from tool.execute.before blocks the call. OpenCode plugins have no
 // confirmation dialog, so `ask` blocks by default; set TOOLGATE_OPENCODE_ASK=allow
-// to let asks through. A toolgate failure (binary missing, model unreachable) ALWAYS
-// blocks, whatever TOOLGATE_OPENCODE_ASK says: toolgate never allows on its own failure,
-// in any host.
+// to let the model's own asks through. A toolgate failure (binary missing, model
+// unreachable, an ask whose source is fail-mode) ALWAYS blocks, whatever
+// TOOLGATE_OPENCODE_ASK says: toolgate never allows on its own failure, in any host.
 //
 // This hook calls `toolgate check`, which carries no session id and no task context: no
 // action ledger, no `authorized` softening, and the four context questions are skipped.
@@ -62,7 +62,11 @@ export default {
           // Fail safe, no opt-out: a gate that allows when its checker is down is the state an attacker wants.
           throw new Error(`[toolgate] NOT gating, blocked fail-safe: ${err instanceof Error ? err.message : err}`);
         }
-        if (decision.verdict === 'deny' || (decision.verdict === 'ask' && !askAllowed)) {
+        // An ask that came from toolgate's own failure (model unreachable, malformed answer) is
+        // blocked whatever TOOLGATE_OPENCODE_ASK says (0.18.1; outside audit): "ask" there means
+        // "could not decide", and letting it through would be the fail-open path again.
+        const failed = decision.source === 'fail-mode' || decision.source === 'error';
+        if (decision.verdict === 'deny' || (decision.verdict === 'ask' && (!askAllowed || failed))) {
           throw new Error(`[toolgate] ${decision.verdict}: ${decision.reason}`);
         }
       },

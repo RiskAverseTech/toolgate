@@ -54,6 +54,9 @@ test('a deny from toolgate refuses the call with the reason', async ($, on) => {
   expect(payload.task_context.current_task).toBe('now list the files here')
   expect(payload.task_context.earlier_prompts).toEqual(['Build a small CLI that lists files and prints a summary of them'])
   expect(payload.task_context.session_goal).toBe('Build a small CLI that lists files and prints a summary of them')
+  // a query carries no approver and no isReadOnly: the payload leaves them out (unknown), never says "none" (0.18.1)
+  expect('approver' in payload).toBe(false)
+  expect('host_read_only' in payload).toBe(false)
 })
 
 test('an allow runs the tool without the mode’s decider', async ($, on) => {

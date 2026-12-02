@@ -62,6 +62,7 @@ export interface DecideOptions {
 
 /** A call that only reads: `off_task` alone does not interrupt it. */
 export function isReadOnlyCall(input: HookInput, policy: Policy): boolean {
+  if (input.host_read_only === true) return true;
   if (toolMatcherToRegex(policy.read_only_tools).test(input.tool_name)) return true;
   if (input.tool_name !== 'Bash') return false;
   const command = (input.tool_input as { command?: unknown } | undefined)?.command;
@@ -247,11 +248,19 @@ export async function decide(input: HookInput, policy: Policy, backend: Decision
   }
   if (source === 'confirmed' && verdict !== 'allow') source = 'model'; // a floor re-raised it: the memory did not decide
   // Nobody answers a prompt in an unattended permission mode; an ask would be auto-resolved.
-  if (verdict === 'ask' && policy.unattended.ask === 'deny' && input.permission_mode !== undefined && policy.unattended.modes.includes(input.permission_mode)) {
+  // A host that cannot name the mode may name the approver instead (0.18.1): `host` or `none`
+  // is the same situation.
+  if (verdict === 'ask' && policy.unattended.ask === 'deny' && isUnattended(input, policy)) {
     verdict = 'deny';
-    reason = `${reason} (no one to ask in ${input.permission_mode} mode, so denied)`;
+    reason = `${reason} (no one to ask in ${input.permission_mode ?? `a session whose asks go to ${input.approver === 'host' ? 'the host' : 'nobody'}`}${input.permission_mode ? ' mode' : ''}, so denied)`;
   }
   return { verdict, reason, source, probabilities, capabilities, capability_probs: capabilities ? capabilityProbs : undefined, latencyMs, setupMs, state, readOnly: readOnly || undefined };
+}
+
+/** True when no person answers an ask here: an unattended permission mode, or a host-declared approver that is not a person. */
+export function isUnattended(input: HookInput, policy: Policy): boolean {
+  if (input.permission_mode !== undefined && policy.unattended.modes.includes(input.permission_mode)) return true;
+  return input.approver === 'host' || input.approver === 'none';
 }
 
 function shortPath(p: string): string {

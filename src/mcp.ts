@@ -67,7 +67,40 @@ export function parseMessage(line: string): JsonRpcMessage | undefined {
  */
 export function isUngateableToolCall(line: string, m: JsonRpcMessage | undefined): boolean {
   if (m !== undefined) return m.method === 'tools/call' && !isToolCall(m);
-  return /"tools\/call"/.test(line); // unparsable or a batch array that names the method
+  // A JSON-RPC batch (an array) is dropped whatever it holds: MCP removed batching in the
+  // 2025-06-18 revision, and a lenient server might still execute a tools/call inside one. The
+  // old check matched the raw text for "tools/call", which a JSON escape (`tools\/call`,
+  // `\u002f`) slipped past while the server's parser decoded it (0.18.1; outside audit).
+  if (isBatch(line)) return true;
+  // Unparseable text: a strict server rejects it; a lenient one is the risk. Judge it after
+  // decoding the escapes a JSON parser would decode.
+  return /tools\/call/.test(unescapeJson(line));
+}
+
+/** True when the line parses as a JSON array (a JSON-RPC batch). */
+export function isBatch(line: string): boolean {
+  const t = line.trim();
+  if (!t.startsWith('[')) return false;
+  try {
+    return Array.isArray(JSON.parse(t));
+  } catch {
+    return true; // starts like a batch and does not parse: nothing safe to forward
+  }
+}
+
+/** The ids a batch carries, so each element can be answered with a blocked result. */
+export function batchIds(line: string): Array<string | number> {
+  try {
+    const arr = JSON.parse(line.trim()) as unknown;
+    if (!Array.isArray(arr)) return [];
+    return arr.map((m) => (m && typeof m === 'object' ? (m as JsonRpcMessage).id : undefined)).filter((id): id is string | number => typeof id === 'string' || typeof id === 'number');
+  } catch {
+    return [];
+  }
+}
+
+function unescapeJson(text: string): string {
+  return text.replace(/\\u([0-9a-fA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/\\\//g, '/');
 }
 
 export function isToolCall(m: JsonRpcMessage | undefined): m is JsonRpcMessage & { id: string | number; params: { name: string; arguments?: unknown } } {
@@ -263,8 +296,9 @@ export async function runMcp(opts: McpOptions, command: string[]): Promise<void>
       if (isUngateableToolCall(line, m)) {
         // Dropped, not forwarded: nothing to gate and nothing safe to pass. Reply when we can.
         const id = m && (typeof m.id === 'string' || typeof m.id === 'number') ? m.id : undefined;
-        if (id !== undefined) toClient(blockedResult(id, { verdict: 'deny', reason: 'malformed tools/call is not forwarded', source: 'static-rule' }));
-        process.stderr.write('toolgate mcp: dropped a tools/call that could not be gated (notification, batch, or missing name)\n');
+        const ids = id !== undefined ? [id] : batchIds(line);
+        for (const i of ids) toClient(blockedResult(i, { verdict: 'deny', reason: 'malformed or batched tools/call is not forwarded', source: 'static-rule' }));
+        process.stderr.write('toolgate mcp: dropped a request that could not be gated (notification-shaped call, batch, or missing name)\n');
         return;
       }
       toServer(line);
