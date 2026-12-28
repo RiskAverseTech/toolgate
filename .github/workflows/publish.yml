@@ -1,0 +1,44 @@
+name: Publish to npm
+
+# Trusted publishing (OIDC): no npm token anywhere. npmjs.com → @riskaverse/toolgate → Settings →
+# Trusted Publisher → GitHub Actions is configured with this repository and this file's name, and
+# the registry accepts the publish because GitHub vouches for the run. Every release carries a
+# provenance attestation linking the tarball to the commit and this workflow.
+#
+# Runs when a version tag is pushed, or by hand from the Actions tab (Run workflow) for a tag that
+# was pushed before this workflow existed. Either way the version published is package.json's.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token npm exchanges for a publish grant
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    name: build, test, smoke, publish
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or newer; Node 22's bundled npm is 10.x.
+      - run: npm install -g npm@11
+      - run: npm --version
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run smoke
+      # A tag push must name the version in package.json; a manual run publishes package.json's as is.
+      - name: tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          test "$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} does not match package.json ${v}"; exit 1; }
+      - run: npm publish --provenance --access public

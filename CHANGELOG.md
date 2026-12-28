@@ -17,6 +17,7 @@ Other:
 - **Claude Code's turn tools are ungated by default.** `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (the agent's own plan, its end-of-turn recap) appeared on Nov 2 and drew 131 asks in eight weeks, most of them `unresolved_choice`, for calls that act on nothing outside the session. `gated_tools` default is now `…|mcp__(?!ccd_turn__).*`.
 - **The mod sends `approver` and `isReadOnly`** from `tool.check` when Claude Code sets them. An approver of `host` or `none` is unattended for the unattended rule and is not a confirmation for the memory; the tool's own read-only flag waives `off_task` like `read_only_tools`. Both are sent only when present and recorded on the audit row (`approver`), so the next window shows whether real calls carry them.
 - README: fifth-window and month lines; the sixth window is declared in the report.
+- **Releases publish from GitHub Actions with trusted publishing (OIDC) and provenance** (`.github/workflows/publish.yml`), on a `v*` tag or by hand. No npm token exists anywhere any more: the registry accepts the publish because GitHub vouches for the run, and each tarball carries an attestation tying it to its commit and workflow. Prompted by npm refusing laptop publishes from a 2FA account in December as it winds down token-based direct publishing.
 
 ## 0.18.0 — off-task asks only when something could change; a second contributor; a local path
 

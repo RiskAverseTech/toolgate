@@ -290,7 +290,7 @@ toolgate is one layer, and it's honest about the others it doesn't replace:
 
 ## Security
 
-toolgate is defense in depth, not a sandbox. To report a vulnerability, see [SECURITY.md](SECURITY.md) — privately, please, not a public issue. Tests run in CI on Node 20 and 22 on every push and pull request.
+toolgate is defense in depth, not a sandbox. To report a vulnerability, see [SECURITY.md](SECURITY.md) — privately, please, not a public issue. Tests run in CI on Node 20 and 22 on every push and pull request. Releases are published to npm from GitHub Actions with trusted publishing and provenance (since 0.18.1): no publish token exists, and each version on npm is attested to the commit and workflow that built it.
 
 ## Credits
 
